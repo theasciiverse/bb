@@ -307,3 +307,13 @@ Kupsa), part of the GPL release; BB's credits name him for the music.
 - `asciiverse/record-preview.py`, `asciiverse/bb.cast`: the catalog
   preview, 100x30 at 25 frames a second, without sound.
 - `README.md` is ours; upstream's README is unchanged.
+
+## Windows ARM64
+
+- v1.3rc1-av.4 adds a native Windows ARM64 build (aarch64-pc-windows-gnu),
+  cross-built like the x64 one with llvm-mingw 20261202 (pinned by sha256):
+  `asciiverse/build.sh` takes the MinGW host from `WIN_HOST` (default
+  x86_64-w64-mingw32) and gives PDCurses that host's ar, since GNU ar
+  cannot index ARM64 objects. No source change.
+- macOS archives in v1.3rc1-av.4 are carried over unchanged from
+  v1.3rc1-av.3 (Mac runners oversubscribed; no Mac-side change).

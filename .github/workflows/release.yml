@@ -86,6 +86,10 @@ jobs:
           path: dist/*
 
   macos:
+    # off while GitHub's Mac runners are oversubscribed: macos-carry brings
+    # the last release's macOS archives instead; set this back to true and
+    # put macos for macos-carry in release's needs to build them again
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -117,8 +121,40 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
 
-  windows:
+  macos-carry:
+    # carries the macOS archives of $MAC_FROM over unchanged (this release
+    # changes nothing on the Mac side)
     runs-on: ubuntu-24.04
+    env:
+      MAC_FROM: v1.3rc1-av.3
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download the previous macOS archives
+        run: |
+          mkdir -p dist
+          gh release download "$MAC_FROM" -R "$GITHUB_REPOSITORY" -p '*-apple-darwin*' -D dist
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apple-darwin
+          path: dist/*
+
+  windows:
+    # cross-built on Linux: apt's mingw-w64 for x64, llvm-mingw (pinned) for
+    # ARM64; the x64 archive keeps the -msvc name it has always had
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-msvc, host: x86_64-w64-mingw32 }
+          - { target: aarch64-pc-windows-gnu, host: aarch64-w64-mingw32 }
+    runs-on: ubuntu-24.04
+    env:
+      TARGET_TRIPLE: ${{ matrix.target }}
+      WIN_HOST: ${{ matrix.host }}
+      LLVM_MINGW: llvm-mingw-20261202-ucrt-ubuntu-22.04-x86_64
+      LLVM_MINGW_SHA256: a6e2251b0e80035795726afe6b8f5be7c095826ff28434188ce18c4b82f0802b
     steps:
       - uses: actions/checkout@v4
         with:
@@ -126,7 +162,15 @@ jobs:
 
       - name: Build
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q mingw-w64
+          if [ "$WIN_HOST" = x86_64-w64-mingw32 ]; then
+            sudo apt-get update -q && sudo apt-get install -y -q mingw-w64
+          else
+            curl -fsSL -o "$RUNNER_TEMP/llvm-mingw.tar.xz" \
+              "https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/$LLVM_MINGW.tar.xz"
+            echo "$LLVM_MINGW_SHA256  $RUNNER_TEMP/llvm-mingw.tar.xz" | sha256sum -c
+            tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP"
+            export PATH="$RUNNER_TEMP/$LLVM_MINGW/bin:$PATH"
+          fi
           TARGET=windows sh asciiverse/build.sh
           file bb.exe
 
@@ -134,15 +178,15 @@ jobs:
         run: |
           sh asciiverse/stage.sh bb.exe
           mkdir -p dist
-          (cd stage && zip -q -r "../dist/$ID-x86_64-pc-windows-msvc.zip" .)
+          (cd stage && zip -q -r "../dist/$ID-$TARGET_TRIPLE.zip" .)
 
       - uses: actions/upload-artifact@v4
         with:
-          name: x86_64-pc-windows-msvc
+          name: ${{ matrix.target }}
           path: dist/*
 
   release:
-    needs: [linux, macos, windows]
+    needs: [linux, macos-carry, windows]
     # publish what built: one stuck runner must not hold back the rest
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04

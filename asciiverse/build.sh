@@ -21,7 +21,8 @@
 #   CC_ARCH=arm64 sh asciiverse/build.sh     (or x86_64)
 #       macOS, on the runner: the system's ncurses and Core Audio
 #   TARGET=windows sh asciiverse/build.sh
-#       Windows, cross-built with mingw-w64 (x86_64-w64-mingw32-gcc):
+#       Windows, cross-built with mingw-w64 (x86_64-w64-mingw32-gcc; for
+#       ARM64, WIN_HOST=aarch64-w64-mingw32 with llvm-mingw):
 #       AAlib's curses driver on PDCurses 3.9 (wincon), sound on WASAPI
 set -eu
 MIKMOD=3.3.13
@@ -30,7 +31,7 @@ PDCURSES=3.9
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 target=${TARGET:-native}
-deps="$root/av-build/$target${CC_ARCH:+-$CC_ARCH}"
+deps="$root/av-build/$target${CC_ARCH:+-$CC_ARCH}${WIN_HOST:+-$WIN_HOST}"
 prefix="$deps/prefix"
 mkdir -p "$deps" "$prefix/lib" "$prefix/include"
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
@@ -39,7 +40,7 @@ host=""
 cc=${CC:-cc}
 exe=bb
 if [ "$target" = windows ]; then
-  host=x86_64-w64-mingw32
+  host=${WIN_HOST:-x86_64-w64-mingw32}
   cc=$host-gcc
   exe=bb.exe
 elif [ "$(uname)" = Darwin ]; then
@@ -70,7 +71,7 @@ fi
 # PDCurses for Windows: its wincon port, as a static library
 if [ "$target" = windows ] && [ ! -f "$prefix/lib/libpdcurses.a" ]; then
   [ -d "$deps/PDCurses" ] || git clone -q --depth 1 -b "$PDCURSES" https://github.com/wmcbrine/PDCurses "$deps/PDCurses"
-  (cd "$deps/PDCurses/wincon" && make -j "$jobs" CC="$cc" WIDE=Y UTF8=Y _w64=1 pdcurses.a >/dev/null)
+  (cd "$deps/PDCurses/wincon" && make -j "$jobs" CC="$cc" AR="$host-ar" WIDE=Y UTF8=Y _w64=1 pdcurses.a >/dev/null)
   cp "$deps/PDCurses/wincon/pdcurses.a" "$prefix/lib/libpdcurses.a"
   cp "$deps/PDCurses/curses.h" "$deps/PDCurses/panel.h" "$prefix/include/"
 fi
